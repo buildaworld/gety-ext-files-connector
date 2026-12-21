@@ -127,26 +127,29 @@ Deno.test('extension matching is lowercase and supports wildcard', () => {
 	assert.equal(matchExtension('app.conf', ['.log']), null);
 });
 
-Deno.test('default manifest config parses into two multi-path/multi-extension rules', async () => {
+Deno.test('default manifest config has no paths and parses into zero rules', async () => {
 	const manifest = JSON.parse(
 		await Deno.readTextFile(new URL('../manifest.json', import.meta.url)),
 	);
+	assert.equal(manifest.version, '0.1.1');
 	const fields = Object.fromEntries(
 		manifest.config.fields.map((f: { id: string; default_value: unknown }) => [
 			f.id,
 			f.default_value,
 		]),
 	);
+	assert.equal(fields.rules, '[]');
+	assert.equal(fields.roots, '');
+	assert.ok(
+		String(manifest.config.fields[0].description).includes(
+			'~/Documents/Email',
+		),
+	);
 	const options = parseConfig(fields, {
 		registry: defaultRegistry(),
 		homeDir: '/host',
 	});
-	assert.equal(options.rules.length, 2);
-	assert.deepEqual(options.rules[0].extensions, ['.eml']);
-	assert.ok(options.rules[1].extensions.includes('.yaml'));
-	assert.ok(options.rules[1].excludePatterns.includes('.git/'));
-	assert.deepEqual(options.rules[0].paths, ['/host/Documents/Email']);
-	assert.deepEqual(options.rules[1].paths, ['/host/Logs']);
+	assert.equal(options.rules.length, 0);
 	assert.deepEqual(options.disabledExtensions, []);
 	assert.equal(options.skipGetyNativeExtensions, true);
 	assert.equal(options.maxFilesPerPoll, DEFAULT_MAX_FILES_PER_POLL);
@@ -240,9 +243,63 @@ Deno.test('parseConfig rejects malformed JSON, unknown parser, empty paths, rela
 			),
 		ConfigError,
 	);
+});
+
+Deno.test('empty rules and roots are valid silent standby but malformed inputs still fail', () => {
+	const registry = defaultRegistry();
+	for (
+		const config of [
+			{ rules: '', roots: '' },
+			{ rules: '[]', roots: '' },
+			{ roots: '   ', rules: ' \t ' },
+			{},
+		]
+	) {
+		const options = parseConfig(config, { registry });
+		assert.deepEqual(options.rules, []);
+		assert.deepEqual(options.disabledExtensions, []);
+	}
+	assert.throws(
+		() => parseConfig({ rules: '{"bad"' }, { registry }),
+		ConfigError,
+	);
+	assert.throws(
+		() => parseConfig({ rules: '[', roots: '/x' }, { registry }),
+		ConfigError,
+	);
+	assert.throws(
+		() => parseConfig({ rules: '{"rules":"not-array"}' }, { registry }),
+		ConfigError,
+	);
 	assert.throws(
 		() =>
-			parseConfig({ rules: '', roots: '' }, { registry: defaultRegistry() }),
+			parseConfig(
+				{ rules: '', roots: 'relative/dir' },
+				{ registry },
+			),
+		ConfigError,
+	);
+});
+
+Deno.test('empty top-level extensions text falls back to DEFAULT_EXTENSIONS', () => {
+	const registry = defaultRegistry();
+	for (const extensions of ['', '   ', '[]']) {
+		const options = parseConfig(
+			{ rules: '', roots: '/logs', extensions },
+			{ registry, env: {} },
+		);
+		assert.equal(options.rules.length, 1);
+		assert.deepEqual(options.rules[0].extensions, [...DEFAULT_EXTENSIONS]);
+	}
+	// Rule-level empty extension lists are still invalid.
+	assert.throws(
+		() =>
+			parseConfig(
+				{
+					rules: JSON.stringify([{ paths: ['/logs'], extensions: [] }]),
+				},
+				{ registry, env: {} },
+			),
 		ConfigError,
 	);
 });

@@ -328,8 +328,12 @@ export function parseConfig(
 	const globalExtensionsRaw = config.extensions !== undefined
 		? splitList(config.extensions, /[\s,;]+/)
 		: [...DEFAULT_EXTENSIONS];
+	// Clearing the optional top-level text field means "use the built-in
+	// defaults", not "no extensions allowed".
 	const globalExtensions = normalizeExtensions(
-		globalExtensionsRaw,
+		globalExtensionsRaw.length > 0
+			? globalExtensionsRaw
+			: [...DEFAULT_EXTENSIONS],
 		'extensions',
 	);
 	const globalExcludePatterns = config.exclude_patterns !== undefined
@@ -355,30 +359,32 @@ export function parseConfig(
 	} else {
 		const roots = splitList(config.roots, /[\n,;]+/);
 		if (roots.length === 0) {
-			throw new ConfigError(
-				'no scan path configured: set rules JSON (with paths) or roots/extensions',
-			);
+			// Fresh install with no paths configured: a valid, silent standby
+			// state. Existing rows (if any) are tombstoned by the poll's normal
+			// root-removal logic.
+			rules = [];
+		} else {
+			rules = [
+				parseRule(
+					{
+						name: 'default',
+						paths: roots,
+						extensions: config.extensions !== undefined
+							? globalExtensions
+							: [...DEFAULT_EXTENSIONS],
+						exclude_patterns: globalExcludePatterns,
+						max_file_size_kb: globalMaxFileSizeKb,
+					},
+					0,
+					{
+						extensions: globalExtensions,
+						excludePatterns: globalExcludePatterns,
+						maxFileSizeKb: globalMaxFileSizeKb,
+					},
+					options,
+				),
+			];
 		}
-		rules = [
-			parseRule(
-				{
-					name: 'default',
-					paths: roots,
-					extensions: config.extensions !== undefined
-						? globalExtensions
-						: [...DEFAULT_EXTENSIONS],
-					exclude_patterns: globalExcludePatterns,
-					max_file_size_kb: globalMaxFileSizeKb,
-				},
-				0,
-				{
-					extensions: globalExtensions,
-					excludePatterns: globalExcludePatterns,
-					maxFileSizeKb: globalMaxFileSizeKb,
-				},
-				options,
-			),
-		];
 	}
 	const disabledExtensions = normalizeExtensions(
 		splitList(config.disabled_extensions, /[\s,;]+/),

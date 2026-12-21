@@ -375,7 +375,7 @@ function parseConfig(raw, options = {}) {
   );
   const globalExtensionsRaw = config.extensions !== void 0 ? splitList(config.extensions, /[\s,;]+/) : [...DEFAULT_EXTENSIONS];
   const globalExtensions = normalizeExtensions(
-    globalExtensionsRaw,
+    globalExtensionsRaw.length > 0 ? globalExtensionsRaw : [...DEFAULT_EXTENSIONS],
     "extensions"
   );
   const globalExcludePatterns = config.exclude_patterns !== void 0 ? splitList(config.exclude_patterns, /[\n,;]+/) : [];
@@ -398,28 +398,27 @@ function parseConfig(raw, options = {}) {
   } else {
     const roots = splitList(config.roots, /[\n,;]+/);
     if (roots.length === 0) {
-      throw new ConfigError(
-        "no scan path configured: set rules JSON (with paths) or roots/extensions"
-      );
+      rules = [];
+    } else {
+      rules = [
+        parseRule(
+          {
+            name: "default",
+            paths: roots,
+            extensions: config.extensions !== void 0 ? globalExtensions : [...DEFAULT_EXTENSIONS],
+            exclude_patterns: globalExcludePatterns,
+            max_file_size_kb: globalMaxFileSizeKb
+          },
+          0,
+          {
+            extensions: globalExtensions,
+            excludePatterns: globalExcludePatterns,
+            maxFileSizeKb: globalMaxFileSizeKb
+          },
+          options
+        )
+      ];
     }
-    rules = [
-      parseRule(
-        {
-          name: "default",
-          paths: roots,
-          extensions: config.extensions !== void 0 ? globalExtensions : [...DEFAULT_EXTENSIONS],
-          exclude_patterns: globalExcludePatterns,
-          max_file_size_kb: globalMaxFileSizeKb
-        },
-        0,
-        {
-          extensions: globalExtensions,
-          excludePatterns: globalExcludePatterns,
-          maxFileSizeKb: globalMaxFileSizeKb
-        },
-        options
-      )
-    ];
   }
   const disabledExtensions = normalizeExtensions(
     splitList(config.disabled_extensions, /[\s,;]+/),
@@ -1838,6 +1837,12 @@ var ExtFilesConnector = class extends Connector {
       registry: this.registry,
       homeDir: this.homeDir
     });
+    if (options.rules.length === 0) {
+      console.info(
+        `${LOG} no scan rules configured; standing by (dataDir=${this.dataDir || "(fallback)"})`
+      );
+      return;
+    }
     console.info(
       `${LOG} loaded ${options.rules.length} rule(s), ${options.rules.reduce((n, r) => n + r.paths.length, 0)} root(s); dataDir=${this.dataDir || "(fallback)"}`
     );

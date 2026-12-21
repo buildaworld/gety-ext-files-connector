@@ -69,6 +69,14 @@ export default class ExtFilesConnector
 			registry: this.registry,
 			homeDir: this.homeDir,
 		});
+		if (options.rules.length === 0) {
+			console.info(
+				`${LOG} no scan rules configured; standing by (dataDir=${
+					this.dataDir || '(fallback)'
+				})`,
+			);
+			return;
+		}
 		console.info(
 			`${LOG} loaded ${options.rules.length} rule(s), ${
 				options.rules.reduce((n, r) => n + r.paths.length, 0)

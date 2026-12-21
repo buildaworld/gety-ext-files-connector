@@ -588,3 +588,92 @@ Deno.test('wildcard rules resolve real suffixes for parser routing and native su
 		assert.equal(meta(second.upserts[0].doc).parser, 'plain_text');
 	});
 });
+
+Deno.test('empty config loads silently and polls with zero updates', async () => {
+	await withTempDir(async (dir) => {
+		const dataDir = join(dir, 'data');
+		const homeDir = join(dir, 'home');
+		await Deno.mkdir(homeDir, { recursive: true });
+		const connector = new Harness();
+		connector.setInput({
+			config: { rules: '[]', roots: '', extensions: '' },
+			dataDir,
+			homeDir,
+		});
+		// Fresh install before any path is configured must not reject.
+		connector.onLoad();
+		const results = await connector.run();
+		const summary = flattenUpdates(results);
+		assert.equal(summary.updates.length, 0);
+		assert.equal(summary.upserts.length, 0);
+		assert.equal(summary.deletes.length, 0);
+		assert.equal(summary.state?.cursor?.scannedCandidates, 0);
+		assert.equal(summary.state?.cursor?.processedThisPoll, 0);
+
+		// Blank legacy fields are the same silent standby state across polls.
+		const second = await poll(
+			{ rules: '', roots: '', extensions: '   ' },
+			dataDir,
+			homeDir,
+			summary.state,
+		);
+		assert.equal(second.updates.length, 0);
+		assert.equal(second.state?.cursor?.scannedCandidates, 0);
+	});
+});
+
+Deno.test('clearing all rules tombstones previously indexed documents', async () => {
+	await withTempDir(async (dir) => {
+		const root = join(dir, 'files');
+		const dataDir = join(dir, 'data');
+		const homeDir = join(dir, 'home');
+		await Deno.mkdir(root, { recursive: true });
+		await Deno.mkdir(homeDir, { recursive: true });
+		await Deno.writeTextFile(join(root, 'a.log'), 'alpha\n');
+		await Deno.writeTextFile(join(root, 'b.log'), 'bravo\n');
+		const rules = JSON.stringify([
+			{ name: 'logs', paths: [root], extensions: ['.log'] },
+		]);
+		const first = await poll(
+			{ rules, max_files_per_poll: 100 },
+			dataDir,
+			homeDir,
+		);
+		assert.equal(first.upserts.length, 2);
+		const indexedIds = first.upserts.map((u) => u.doc.id);
+
+		const cleared = await poll(
+			{ rules: '[]', roots: '' },
+			dataDir,
+			homeDir,
+			first.state,
+		);
+		assert.equal(cleared.upserts.length, 0);
+		assert.equal(cleared.deletes.length, 2);
+		assert.deepEqual(
+			new Set(cleared.deletes.map((d) => d.id)),
+			new Set(indexedIds),
+		);
+		assert.ok(cleared.state?.generation);
+		assert.notEqual(cleared.state?.generation, first.state?.generation);
+
+		// Acknowledged empty config is quiet and does not repeat tombstones.
+		const acknowledged = await poll(
+			{ rules: '[]', roots: '' },
+			dataDir,
+			homeDir,
+			cleared.state,
+		);
+		assert.equal(acknowledged.updates.length, 0);
+
+		// Re-entering rules after clearing starts a fresh index pass.
+		const restored = await poll(
+			{ rules, max_files_per_poll: 100 },
+			dataDir,
+			homeDir,
+			acknowledged.state,
+		);
+		assert.equal(restored.upserts.length, 2);
+		assert.equal(restored.deletes.length, 0);
+	});
+});

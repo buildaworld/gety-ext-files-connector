@@ -19,11 +19,11 @@ Gety `0.8.0` 的本地扩展文件类型连接器：把 Gety 原生白名单之�
 https://github.com/buildaworld/gety-ext-files-connector
 ```
 
-按需修改配置后保存，连接器会按 300 秒间隔增量扫描（`manifest.json` 中的默认路径与后缀是通用示例，请改成你自己的目录）。
+首次安装后默认 `rules` 为空，连接器静默待命、不报错也不扫描任何目录；按需填写扫描规则后保存，连接器会按 300 秒间隔增量扫描（字段说明与下方示例中的 `~/Documents/Email`、`~/Logs` 均为通用占位路径，请替换为自己的目录）。
 
 ## 配置
 
-Gety 配置字段均为扁平字符串/数字，`rules` 使用 JSON 字符串表达多条规则；`rules` 留空时回落到 `roots` + `extensions` + `exclude_patterns` 简写。
+Gety 配置字段均为扁平字符串/数字，`rules` 使用 JSON 字符串表达多条规则；`rules` 留空时回落到 `roots` + `extensions` + `exclude_patterns` 简写。**`rules` 与 `roots` 都留空时连接器静默待命（0 报错、不扫描任何路径）**；把已有规则清空为 `[]` 会对旧索引发出删除 tombstone。
 
 ### `rules`（推荐）
 
@@ -38,7 +38,7 @@ JSON 数组，每条规则支持：
 | `max_file_size_kb` | 单文件读取上限（1–8192 KB，默认 2048）。`.eml` 超过上限时只读头部至上限（`head_only`）；其他纯文本只读头部 70% + 尾部 30%（`head_tail`），中间不读入内存，正文与 metadata 标注截断。 |
 | `parser` | 可选显式解析器 id（如 `eml_mime`、`plain_text`）；省略或 `auto` 按后缀自动路由，未知后缀回落 `plain_text`；未知显式 id 会明确报错。 |
 
-默认 `rules` 示例（占位路径，请替换）：
+`rules` 通用示例（默认 `rules` 为 `[]` 不填写任何路径；需要时按此填写，占位路径请替换）：
 
 ```json
 [
@@ -63,9 +63,9 @@ JSON 数组，每条规则支持：
 
 | 字段 | 默认 | 说明 |
 |---|---|---|
-| `rules` | 见上 | 多规则 JSON；留空时使用兼容简写。 |
-| `roots` | `""` | 兼容简写：目录列表，每行/逗号/分号分隔，仅 `rules` 为空时生效。 |
-| `extensions` | `.eml,.log,.conf,.cfg,.ini,.yaml,.yml,.toml,.json,.csv` | 兼容简写后缀列表。 |
+| `rules` | `[]` | 多规则 JSON；默认空数组（不扫描任何路径，静默待命）；留空时使用兼容简写。清空已有规则会对旧文档发出删除 tombstone。 |
+| `roots` | `""` | 兼容简写：目录列表，每行/逗号/分号分隔，仅 `rules` 为空时生效；`rules` 与 `roots` 均为空时静默待命。 |
+| `extensions` | `.eml,.log,.conf,.cfg,.ini,.yaml,.yml,.toml,.json,.csv` | 兼容简写后缀列表；顶层文本框留空（`""`）时回落到该默认列表。 |
 | `exclude_patterns` | `.git/,node_modules/,@eaDir/` | 兼容简写排除模式。 |
 | `disabled_extensions` | `[]` | 全局停用后缀（JSON 数组或逗号分隔，`*` 表示全部）。优先于规则；已有文档下一轮发出 `delete` tombstone 并停止索引。 |
 | `skip_gety_native_extensions` | `true` | 自动跳过 Gety `0.8.0` 已原生支持的 17 种后缀，避免与原生 `folder` 源重复索引。 |

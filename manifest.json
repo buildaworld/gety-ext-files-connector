@@ -1,7 +1,7 @@
 {
 	"id": "gety-ext-files-connector",
 	"name": "扩展文件类型（.eml / .log 等）",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"min_gety_app_version": "0.8.0",
 	"capabilities": [
 		"data-source"
@@ -28,8 +28,8 @@
 				"title": "扫描规则（JSON）",
 				"type": "text",
 				"required": false,
-				"default_value": "[{\"name\":\"Email archive\",\"paths\":[\"~/Documents/Email\"],\"extensions\":[\".eml\"],\"exclude_patterns\":[\".git/\",\"node_modules/\",\"@eaDir/\"],\"max_file_size_kb\":2048},{\"name\":\"Text logs\",\"paths\":[\"~/Logs\"],\"extensions\":[\".log\",\".conf\",\".cfg\",\".ini\",\".yaml\",\".yml\",\".toml\",\".json\",\".csv\"],\"exclude_patterns\":[\".git/\",\"node_modules/\",\"@eaDir/\"],\"max_file_size_kb\":2048}]",
-				"description": "JSON 数组，每条规则可指定 paths（多个目录，支持 ~/ 展开）/ extensions（多个后缀）/ exclude_patterns / max_file_size_kb / parser（可选，auto 按后缀路由；未知后缀回落 plain_text）。示例路径仅为占位，请改为你自己的目录；JSON 无效或规则无 paths 会在保存/同步时明确报错。"
+				"default_value": "[]",
+				"description": "默认 [] 表示不填写任何路径、连接器静默待命（不报错、不扫描任何目录）。需要时填 JSON 数组，每条规则可指定 paths（多个绝对路径，支持 ~/ 展开，通用示例占位：~/Documents/Email、~/Logs，请替换为自己的目录）/ extensions（多个后缀）/ exclude_patterns / max_file_size_kb / parser（可选，auto 按后缀路由；未知后缀回落 plain_text）。JSON 无效、规则无 paths 或路径非法会在保存/同步时明确报错。"
 			},
 			{
 				"id": "roots",
@@ -37,7 +37,7 @@
 				"type": "text",
 				"required": false,
 				"default_value": "",
-				"description": "仅当 rules 留空时生效：每行或用逗号分隔的目录路径（支持 ~/ 展开）；与顶层 extensions / exclude_patterns 组合成一条规则。"
+				"description": "默认留空；仅当 rules 留空时生效：每行或用逗号/分号分隔的绝对目录路径（支持 ~/ 展开，如 ~/Documents/Email、~/Logs 仅为通用示例占位，请替换为自己的目录）；与顶层 extensions / exclude_patterns 组合成一条规则。rules 与 roots 均为空时连接器静默待命。"
 			},
 			{
 				"id": "extensions",
@@ -45,7 +45,7 @@
 				"type": "text",
 				"required": false,
 				"default_value": ".eml,.log,.conf,.cfg,.ini,.yaml,.yml,.toml,.json,.csv",
-				"description": "rules 留空时与 roots 搭配使用；逗号分隔，大小写不敏感。"
+				"description": "rules 留空时与 roots 搭配使用；逗号分隔，大小写不敏感；留空时回落到内置默认后缀（.eml,.log,.conf,.cfg,.ini,.yaml,.yml,.toml,.json,.csv）。"
 			},
 			{
 				"id": "exclude_patterns",
