@@ -1,0 +1,144 @@
+{
+	"id": "gety-ext-files-connector",
+	"name": "扩展文件类型（.eml / .log 等）",
+	"version": "0.1.0",
+	"min_gety_app_version": "0.8.0",
+	"capabilities": [
+		"data-source"
+	],
+	"permissions": "unrestricted",
+	"entry": "dist/main.js",
+	"icon": "icon.svg",
+	"description": "把 Gety 原生白名单外的本地文件（首期 .eml、.log，及任意可插拔纯文本后缀）只读索引为可搜索文档：多路径 + 多后缀规则、排除目录、单文件上限截断、纯内存 MIME 解析（零落盘解包）、增量游标与删除 tombstone；并支持 disabled_extensions 平滑退让与自动跳过 Gety 原生后缀避免重复索引。",
+	"author": {
+		"name": "buildaworld"
+	},
+	"schedule": {
+		"strategy": "interval",
+		"interval_seconds": 300
+	},
+	"doc_link": {
+		"kind": "file",
+		"field": "url"
+	},
+	"config": {
+		"fields": [
+			{
+				"id": "rules",
+				"title": "扫描规则（JSON）",
+				"type": "text",
+				"required": false,
+				"default_value": "[{\"name\":\"Email archive\",\"paths\":[\"~/Documents/Email\"],\"extensions\":[\".eml\"],\"exclude_patterns\":[\".git/\",\"node_modules/\",\"@eaDir/\"],\"max_file_size_kb\":2048},{\"name\":\"Text logs\",\"paths\":[\"~/Logs\"],\"extensions\":[\".log\",\".conf\",\".cfg\",\".ini\",\".yaml\",\".yml\",\".toml\",\".json\",\".csv\"],\"exclude_patterns\":[\".git/\",\"node_modules/\",\"@eaDir/\"],\"max_file_size_kb\":2048}]",
+				"description": "JSON 数组，每条规则可指定 paths（多个目录，支持 ~/ 展开）/ extensions（多个后缀）/ exclude_patterns / max_file_size_kb / parser（可选，auto 按后缀路由；未知后缀回落 plain_text）。示例路径仅为占位，请改为你自己的目录；JSON 无效或规则无 paths 会在保存/同步时明确报错。"
+			},
+			{
+				"id": "roots",
+				"title": "兼容简写：目录列表",
+				"type": "text",
+				"required": false,
+				"default_value": "",
+				"description": "仅当 rules 留空时生效：每行或用逗号分隔的目录路径（支持 ~/ 展开）；与顶层 extensions / exclude_patterns 组合成一条规则。"
+			},
+			{
+				"id": "extensions",
+				"title": "兼容简写：后缀列表",
+				"type": "text",
+				"required": false,
+				"default_value": ".eml,.log,.conf,.cfg,.ini,.yaml,.yml,.toml,.json,.csv",
+				"description": "rules 留空时与 roots 搭配使用；逗号分隔，大小写不敏感。"
+			},
+			{
+				"id": "exclude_patterns",
+				"title": "兼容简写：排除模式",
+				"type": "text",
+				"required": false,
+				"default_value": ".git/,node_modules/,@eaDir/",
+				"description": "rules 留空时与 roots 搭配使用；逗号分隔。支持目录名（末尾 /）、glob（*、**、?），例如 archive/ 会跳过任意层级的该目录整棵子树。"
+			},
+			{
+				"id": "disabled_extensions",
+				"title": "停用后缀（平滑退让）",
+				"type": "text",
+				"required": false,
+				"default_value": "[]",
+				"description": "JSON 数组或逗号分隔的后缀列表（默认 []），如 [\".eml\"]。加入后连接器下一轮同步会对这些后缀的已有文档发出 delete tombstone 并停止索引它们（其他后缀不受影响），用于 Gety 后续原生支持该格式时平滑交还索引。也可用 * 停用全部后缀。"
+			},
+			{
+				"id": "skip_gety_native_extensions",
+				"title": "自动跳过 Gety 原生后缀",
+				"type": "checkbox",
+				"required": false,
+				"default_value": true,
+				"description": "默认开启：自动跳过 Gety 0.8.0 已原生支持的 17 种后缀（txt/md/html/htm/pdf/doc/docx/xls/xlsx/ppt/pptx/jpg/jpeg/png/gif/bmp/tif），防止误配导致与原生 folder 源重复索引。关闭后规则显式包含这些后缀时由本连接器处理；disabled_extensions 始终优先。"
+			},
+			{
+				"id": "max_file_size_kb",
+				"title": "单文件上限（KB）",
+				"type": "number",
+				"required": false,
+				"default_value": 2048,
+				"description": "默认单文件读取上限（1–8192 KB）；超过时流式截断并标注提示：邮件 .eml 仅读取头部至上限（不读取尾部附件区，避免 Base64 乱码），其他纯文本读取头部 70% + 尾部 30% 摘录；绝不把整个超大文件读入内存。每条 rule 的 max_file_size_kb 可覆盖。"
+			},
+			{
+				"id": "max_files_per_poll",
+				"title": "每轮最多处理文件数",
+				"type": "number",
+				"required": false,
+				"default_value": 2000,
+				"description": "单次 poll 最多新解析/重索引多少个变更文件（默认 2000，1–100000）。剩余文件留到下一轮按增量游标继续，避免一次超长轮询触发空闲超时；删除 tombstone 与元数据扫描不受此限制。"
+			}
+		]
+	},
+	"schema": {
+		"extra_gety_indexed_fields": [
+			{
+				"field": "file_name",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "extension",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "parser",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "rule_name",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "root_path",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "subject",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "from",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "to",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "date",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "attachments",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "body_source",
+				"strategy": "fast_text"
+			},
+			{
+				"field": "message_id",
+				"strategy": "fast_text"
+			}
+		]
+	}
+}

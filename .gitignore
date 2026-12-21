@@ -1,0 +1,29 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and local caches
+node_modules/
+.deno/
+.cache/
+
+# Test and coverage output
+coverage/
+dev/.runner/
+dev/runs/
+
+# Build/release intermediates
+release/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
+*~
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+__pycache__/
